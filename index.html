@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Load forecast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#14202b;--mute:#5d6b78;--line:#cfd8e0;--acc:#0b6e6e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1040px;margin:0 auto;padding:24px 18px 48px}
+h1{font-size:22px;font-weight:600;margin:0 0 16px}
+h2{font-size:16px;font-weight:600;margin:0 0 10px}
+.tabs{display:flex;gap:8px;margin-bottom:18px}
+.tab{font:inherit;padding:8px 20px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px;cursor:pointer}
+.tab.on{border-color:var(--acc);box-shadow:inset 0 -3px 0 var(--acc);font-weight:600}
+.tab:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.panel{display:none}
+.panel.on{display:block}
+.box{background:var(--card);border:1px solid var(--line);padding:16px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+input[type=date]{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink)}
+.badge{font-size:13px;padding:2px 10px;border:1px solid var(--line);border-radius:12px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:3fr 2fr;gap:16px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.cv{position:relative;height:340px}
+.ph{height:320px;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mute);padding:20px}
+input[type=range]{width:100%;margin-top:14px}
+dl{margin:0 0 6px;display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
+dt{color:var(--mute)}
+dd{margin:0;text-align:right}
+p{margin:8px 0}
+.note{color:var(--mute);font-size:13px}
+#msg{color:#a33;min-height:1.4em;margin:0 0 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Load forecast</h1>
+<div class="tabs">
+<button class="tab on" data-p="gf">GridFlex</button>
+<button class="tab" data-p="val">Validation</button>
+</div>
+
+<section id="gf" class="panel on">
+<div class="box">
+<h2>GridFlex forecast</h2>
+<div class="ph">The forecast for the GridFlex simulated data will appear here once the simulation data is added.</div>
+<input type="range" disabled aria-label="Time range">
+</div>
+</section>
+
+<section id="val" class="panel">
+<div class="row">
+<label for="date">Enter date to check:</label>
+<input type="date" id="date">
+<span class="badge" id="badge"></span>
+</div>
+<p id="msg"></p>
+<div class="grid">
+<div class="box">
+<h2>Forecast</h2>
+<div class="cv"><canvas id="cv"></canvas></div>
+<p class="note">Click a name in the legend to show or hide a line. Load is in meter units.</p>
+</div>
+<div class="box">
+<h2>How it is calculated</h2>
+<div id="calc"></div>
+</div>
+</div>
+</section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id===t.dataset.p));
+});
+
+let D=null,chart=null;
+const H=[...Array(24).keys()].map(h=>String(h).padStart(2,'0')+':00');
+const f=x=>x==null?'–':x.toFixed(4);
+function mae(pred,load){let s=0,n=0;pred.forEach((v,i)=>{if(v!=null&&load[i]!=null){s+=Math.abs(load[i]-v);n++}});return n?s/n:null}
+
+function show(k){
+  const d=D.days[k],m=$('msg');
+  if(chart){chart.destroy();chart=null}
+  if(!d){
+    m.textContent='No data for '+k+'. Pick a date between '+$('date').min+' and '+$('date').max+'. Outage and blanked days have no data.';
+    $('calc').innerHTML='';$('badge').textContent='';return;
+  }
+  m.textContent='';
+  const w=D.weights;
+  const ens=d.load.map((_,i)=>d.lgbm[i]==null||d.lstm[i]==null?null:w.lgbm*d.lgbm[i]+w.lstm*d.lstm[i]);
+  $('badge').textContent=d.period==='test'?'Test period':'Validation period';
+  chart=new Chart($('cv'),{type:'line',data:{labels:H,datasets:[
+    {label:'Actual',data:d.load,borderColor:'#14202b',borderWidth:2,pointRadius:2,tension:.2},
+    {label:'Ensemble forecast',data:ens,borderColor:'#0b6e6e',borderWidth:2,pointRadius:2,tension:.2},
+    {label:'7-day average',data:d.avg7,borderColor:'#8a97a4',borderDash:[5,4],borderWidth:1.5,pointRadius:0},
+    {label:'LightGBM',data:d.lgbm,borderColor:'#c9822b',borderWidth:1,pointRadius:0,hidden:true},
+    {label:'LSTM',data:d.lstm,borderColor:'#6b4fb3',borderWidth:1,pointRadius:0,hidden:true}
+  ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    scales:{x:{title:{display:true,text:'Time of day'},ticks:{maxTicksLimit:12}},y:{title:{display:true,text:'Load'}}}}});
+  const which=d.period==='test'
+    ?'This date is in the test period: it was scored once and never used for tuning.'
+    :'This date is in the validation period: it was used to stop training and to choose the weights, so scores here are slightly optimistic.';
+  $('calc').innerHTML=
+    '<dl><dt>Ensemble error</dt><dd>'+f(mae(ens,d.load))+'</dd>'+
+    '<dt>LightGBM error</dt><dd>'+f(mae(d.lgbm,d.load))+'</dd>'+
+    '<dt>LSTM error</dt><dd>'+f(mae(d.lstm,d.load))+'</dd>'+
+    '<dt>7-day average error</dt><dd>'+f(mae(d.avg7,d.load))+'</dd></dl>'+
+    '<p class="note">Average error over this day. Lower is better.</p>'+
+    '<p>Forecast = '+w.lgbm.toFixed(2)+' × LightGBM + '+w.lstm.toFixed(2)+' × LSTM.</p>'+
+    '<p>Each model predicts how far an hour will sit above or below the average of the same hour over the last 7 days. It uses the load of the past 7 days, that hour&rsquo;s weather and the calendar. The 7-day average is then added back.</p>'+
+    '<p>The weather used is the actual weather of that hour, not a weather forecast.</p>'+
+    '<p class="note">'+which+'</p>';
+}
+
+fetch('data/forecast.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
+  D=j;
+  const ks=Object.keys(j.days).sort(),di=$('date');
+  di.min=ks[0];di.max=ks[ks.length-1];
+  di.value=ks[Math.floor(ks.length*0.9)];
+  di.onchange=()=>show(di.value);
+  show(di.value);
+}).catch(()=>{
+  $('msg').textContent='Could not load data/forecast.json. Run export_data.py and keep the data folder next to index.html. On your own computer, open the page through a local server (python -m http.server), not by double-clicking it.';
+});
+</script>
+</body>
+</html>
