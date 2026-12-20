@@ -97,7 +97,7 @@ function show(k){
   m.textContent='';
   const w=D.weights;
   const n=d.load.filter(v=>v!=null).length;
-  $('cov').textContent='Hours with recorded load: '+n+' of 24.'+(n<24?' Gaps in the lines are hours with no recorded load, so nothing is drawn there.':'');
+  $('cov').textContent='Hours with recorded load: '+n+' of 24.'+(n<24?' Gaps in the Actual line are hours with no recorded load. The forecast is still drawn for them.':'');
   const ens=d.load.map((_,i)=>d.lgbm[i]==null||d.lstm[i]==null?null:w.lgbm*d.lgbm[i]+w.lstm*d.lstm[i]);
   $('badge').textContent=d.period==='test'?'Test period':'Validation period';
   chart=new Chart($('cv'),{type:'line',data:{labels:H,datasets:[
