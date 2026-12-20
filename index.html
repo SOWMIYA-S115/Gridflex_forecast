@@ -64,7 +64,8 @@ p{margin:8px 0}
 <div class="box">
 <h2>Forecast</h2>
 <div class="cv"><canvas id="cv"></canvas></div>
-<p class="note">Click a name in the legend to show or hide a line. Load is in meter units.</p>
+<p class="note">Click a name in the legend to show or hide a line.</p>
+<p class="note" id="cov"></p>
 </div>
 <div class="box">
 <h2>How it is calculated</h2>
@@ -91,10 +92,12 @@ function show(k){
   if(chart){chart.destroy();chart=null}
   if(!d){
     m.textContent='No data for '+k+'. Pick a date between '+$('date').min+' and '+$('date').max+'. Outage and blanked days have no data.';
-    $('calc').innerHTML='';$('badge').textContent='';return;
+    $('calc').innerHTML='';$('badge').textContent='';$('cov').textContent='';return;
   }
   m.textContent='';
   const w=D.weights;
+  const n=d.load.filter(v=>v!=null).length;
+  $('cov').textContent='Hours with recorded load: '+n+' of 24.'+(n<24?' Gaps in the lines are hours with no recorded load, so nothing is drawn there.':'');
   const ens=d.load.map((_,i)=>d.lgbm[i]==null||d.lstm[i]==null?null:w.lgbm*d.lgbm[i]+w.lstm*d.lstm[i]);
   $('badge').textContent=d.period==='test'?'Test period':'Validation period';
   chart=new Chart($('cv'),{type:'line',data:{labels:H,datasets:[
@@ -104,7 +107,7 @@ function show(k){
     {label:'LightGBM',data:d.lgbm,borderColor:'#c9822b',borderWidth:1,pointRadius:0,hidden:true},
     {label:'LSTM',data:d.lstm,borderColor:'#6b4fb3',borderWidth:1,pointRadius:0,hidden:true}
   ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-    scales:{x:{title:{display:true,text:'Time of day'},ticks:{maxTicksLimit:12}},y:{title:{display:true,text:'Load'}}}}});
+    scales:{x:{title:{display:true,text:'Time of day'},ticks:{maxTicksLimit:12}},y:{title:{display:true,text:'Hourly load (meter kWh)'}}}}});
   const which=d.period==='test'
     ?'This date is in the test period: it was scored once and never used for tuning.'
     :'This date is in the validation period: it was used to stop training and to choose the weights, so scores here are slightly optimistic.';
@@ -113,7 +116,7 @@ function show(k){
     '<dt>LightGBM error</dt><dd>'+f(mae(d.lgbm,d.load))+'</dd>'+
     '<dt>LSTM error</dt><dd>'+f(mae(d.lstm,d.load))+'</dd>'+
     '<dt>7-day average error</dt><dd>'+f(mae(d.avg7,d.load))+'</dd></dl>'+
-    '<p class="note">Average error over this day. Lower is better.</p>'+
+    '<p class="note">Average error over the '+n+' hours with recorded load. Lower is better.'+(n<12?' With so few hours, treat it with caution.':'')+'</p>'+
     '<p>Forecast = '+w.lgbm.toFixed(2)+' × LightGBM + '+w.lstm.toFixed(2)+' × LSTM.</p>'+
     '<p>Each model predicts how far an hour will sit above or below the average of the same hour over the last 7 days. It uses the load of the past 7 days, that hour&rsquo;s weather and the calendar. The 7-day average is then added back.</p>'+
     '<p>The weather used is the actual weather of that hour, not a weather forecast.</p>'+
@@ -128,7 +131,7 @@ fetch('forecast.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
   di.onchange=()=>show(di.value);
   show(di.value);
 }).catch(()=>{
-  $('msg').textContent='Could not load data/forecast.json. Run export_data.py and keep the data folder next to index.html. On your own computer, open the page through a local server (python -m http.server), not by double-clicking it.';
+  $('msg').textContent='Could not load forecast.json. Keep forecast.json in the same folder as index.html. On your own computer, open the page through a local server (python -m http.server), not by double-clicking it.';
 });
 </script>
 </body>
