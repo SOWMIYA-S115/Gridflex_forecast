@@ -120,7 +120,7 @@ function show(k){
     '<p class="note">'+which+'</p>';
 }
 
-fetch('data/forecast.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
+fetch('forecast.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
   D=j;
   const ks=Object.keys(j.days).sort(),di=$('date');
   di.min=ks[0];di.max=ks[ks.length-1];
