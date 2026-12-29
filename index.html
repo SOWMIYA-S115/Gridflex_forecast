@@ -27,7 +27,6 @@ input[type=date]{font:inherit;padding:6px 10px;border:1px solid var(--line);bord
 .grid{display:grid;grid-template-columns:3fr 2fr;gap:16px}
 @media(max-width:800px){.grid{grid-template-columns:1fr}}
 .cv{position:relative;height:340px}
-.ph{height:320px;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mute);padding:20px}
 input[type=range]{width:100%;margin-top:14px}
 dl{margin:0 0 6px;display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
 dt{color:var(--mute)}
@@ -47,9 +46,11 @@ p{margin:8px 0}
 
 <section id="gf" class="panel on">
 <div class="box">
-<h2>GridFlex forecast</h2>
-<div class="ph">The forecast for the GridFlex simulated data will appear here once the simulation data is added.</div>
-<input type="range" disabled aria-label="Time range">
+<h2>GridFlex forecast (synthetic data)</h2>
+<p id="gfinfo">Loading...</p>
+<div class="cv"><canvas id="gfcv"></canvas></div>
+<input type="range" id="gfday" min="0" value="0" disabled aria-label="Choose day">
+<p class="note">Move the slider to change the day. The load is synthetic, not measured at Mangalam. LightGBM model only.</p>
 </div>
 </section>
 
@@ -82,7 +83,7 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id===t.dataset.p));
 });
 
-let D=null,chart=null;
+let D=null,chart=null,gfChart=null;
 const H=[...Array(24).keys()].map(h=>String(h).padStart(2,'0')+':00');
 const f=x=>x==null?'–':x.toFixed(4);
 function mae(pred,load){let s=0,n=0;pred.forEach((v,i)=>{if(v!=null&&load[i]!=null){s+=Math.abs(load[i]-v);n++}});return n?s/n:null}
@@ -133,6 +134,21 @@ fetch('forecast.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
 }).catch(()=>{
   $('msg').textContent='Could not load forecast.json. Keep forecast.json in the same folder as index.html. On your own computer, open the page through a local server (python -m http.server), not by double-clicking it.';
 });
+
+fetch('gridflex_forecast.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(days=>{
+  const ks=Object.keys(days).sort(),sl=$('gfday');
+  function draw(){
+    const k=ks[+sl.value],d=days[k];
+    $('gfinfo').textContent=k+' | average error '+mae(d.forecast,d.actual).toFixed(2)+' kW';
+    if(gfChart)gfChart.destroy();
+    gfChart=new Chart($('gfcv'),{type:'line',data:{labels:H,datasets:[
+      {label:'Synthetic load',data:d.actual,borderColor:'#14202b',borderWidth:2,pointRadius:2,tension:.2},
+      {label:'Forecast',data:d.forecast,borderColor:'#0b6e6e',borderWidth:2,pointRadius:2,tension:.2}
+    ]},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+      scales:{x:{title:{display:true,text:'Time of day'}},y:{title:{display:true,text:'Load (kW)'}}}}});
+  }
+  sl.max=ks.length-1;sl.disabled=false;sl.oninput=draw;draw();
+}).catch(()=>{$('gfinfo').textContent='Could not load gridflex_forecast.json. Upload it next to index.html.';});
 </script>
 </body>
 </html>
