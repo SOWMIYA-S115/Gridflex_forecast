@@ -34,11 +34,28 @@ dd{margin:0;text-align:right}
 p{margin:8px 0}
 .note{color:var(--mute);font-size:13px}
 #msg{color:#a33;min-height:1.4em;margin:0 0 8px}
+
+/* look and feel */
+body{background:linear-gradient(180deg,#e3f2f1 0,#f4f7fa 320px,#f4f7fa 100%);min-height:100vh}
+.hero{background:linear-gradient(120deg,#063f5c,#0b6e6e 60%,#1a9c76);color:#fff;border-radius:16px;padding:26px 28px;margin-bottom:18px;box-shadow:0 10px 28px rgba(6,63,92,.25)}
+.hero h1{margin:0;font-size:28px}
+.hero p{margin:6px 0 0;opacity:.9}
+.tabs{flex-wrap:wrap}
+.tab{border-radius:999px;padding:8px 20px;transition:background .15s,transform .15s}
+.tab:hover{transform:translateY(-1px);border-color:var(--acc)}
+.tab.on{background:var(--acc);color:#fff;border-color:var(--acc);box-shadow:0 4px 12px rgba(11,110,110,.3)}
+.box{border-radius:14px;border-color:#dce6ec;padding:20px;box-shadow:0 6px 20px rgba(20,32,43,.07)}
+h2{font-size:18px;color:#063f5c;border-left:4px solid #f0a92e;padding-left:10px}
+input[type=date],select{font:inherit;padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:#fff}
+input[type=range]{accent-color:var(--acc)}
+#gfinfo,#drinfo{background:#eaf6f4;border-radius:10px;padding:10px 14px;font-weight:600}
+th{background:#063f5c;color:#fff;font-weight:600;padding:8px}
+td{padding:6px 8px}
 </style>
 </head>
 <body>
 <div class="wrap">
-<h1>Load forecast</h1>
+<header class="hero"><h1>⚡ GridFlex Load Forecast</h1><p>Day-ahead forecast and demand response planning for a community grid</p></header>
 <div class="tabs">
 <button class="tab on" data-p="gf">GridFlex</button>
 <button class="tab" data-p="val">Validation</button>
