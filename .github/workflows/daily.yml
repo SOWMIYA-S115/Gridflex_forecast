@@ -17,13 +17,14 @@ jobs:
       - run: pip install pandas numpy lightgbm scikit-learn
       - run: python make_gridflex_load.py
       - run: python forecast_gridflex.py
+      - run: python tomorrow_plan.py
       - name: Save and publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add gridflex_forecast.json
+          git add gridflex_forecast.json dr_plan.csv
           git diff --cached --quiet || git commit -m "Daily forecast"
           git push
           gh api -X POST repos/${{ github.repository }}/pages/builds
