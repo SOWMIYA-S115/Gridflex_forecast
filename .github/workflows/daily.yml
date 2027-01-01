@@ -1,0 +1,29 @@
+name: Daily forecast
+on:
+  schedule:
+    - cron: "45 18 * * *"   # 00:15 India time
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy lightgbm scikit-learn
+      - run: python make_gridflex_load.py
+      - run: python forecast_gridflex.py
+      - name: Save and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add gridflex_forecast.json
+          git diff --cached --quiet || git commit -m "Daily forecast"
+          git push
+          gh api -X POST repos/${{ github.repository }}/pages/builds
