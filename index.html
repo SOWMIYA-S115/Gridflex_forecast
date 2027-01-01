@@ -42,6 +42,7 @@ p{margin:8px 0}
 <div class="tabs">
 <button class="tab on" data-p="gf">GridFlex</button>
 <button class="tab" data-p="val">Validation</button>
+<button class="tab" data-p="dr">Demand response</button>
 </div>
 
 <section id="gf" class="panel on">
@@ -52,6 +53,16 @@ p{margin:8px 0}
 <input type="range" id="gfday" min="0" value="0" disabled aria-label="Choose day">
 <div class="row"><button class="tab" id="dlday">Download this day (CSV)</button><button class="tab" id="dlall">Download all days (CSV)</button></div>
 <p class="note">Move the slider to change the day. The load is synthetic, not measured at Mangalam. LightGBM model only.</p>
+</div>
+</section>
+
+<section id="dr" class="panel">
+<div class="box">
+<h2>Demand response plan (synthetic load)</h2>
+<div class="row"><label for="drday">Day:</label><select id="drday"></select></div>
+<p id="drinfo">Loading...</p>
+<div style="overflow-x:auto"><table id="drtable" style="width:100%;border-collapse:collapse;text-align:right"></table></div>
+<p class="note">Assumes everyone asked shifts their load. It is a plan, not a measured result. No messages are sent.</p>
 </div>
 </section>
 
@@ -169,6 +180,22 @@ fetch('gridflex_forecast.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then
   $('dlall').onclick=()=>save('gridflex_all_days.csv',rows(ks));
   sl.max=ks.length-1;sl.value=ks.length-1;sl.disabled=false;sl.oninput=draw;draw();
 }).catch(()=>{$('gfinfo').textContent='Could not load gridflex_forecast.json. Upload it next to index.html.';});
+
+fetch('dr_plan.csv').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
+  const lines=t.trim().split(/\r?\n/),head=lines[0].split(',');
+  const rows=lines.slice(1).map(l=>{const v=l.split(',');return Object.fromEntries(head.map((k,i)=>[k,v[i]]))});
+  const dates=[...new Set(rows.map(r=>r.time.slice(0,10)))],sel=$('drday');
+  sel.innerHTML=dates.map(d=>'<option>'+d+'</option>').join('');
+  const cols=[['load_kW','Load'],['solar_kW','Solar'],['ask_users_kW','Ask users to shift'],['battery_out_kW','Battery supplies'],['grid_kW','From grid']];
+  function draw(){
+    const day=rows.filter(r=>r.time.startsWith(sel.value));
+    const asked=day.reduce((s,r)=>s+ +r.ask_users_kW,0),peak=Math.max(...day.map(r=>+r.grid_kW));
+    $('drinfo').textContent='Ask users to shift '+asked.toFixed(1)+' kWh in total. Highest grid import: '+peak.toFixed(1)+' kW.';
+    $('drtable').innerHTML='<tr><th>Time</th>'+cols.map(c=>'<th>'+c[1]+' (kW)</th>').join('')+'</tr>'+
+      day.map((r,h)=>'<tr style="border-top:1px solid var(--line)'+(+r.ask_users_kW>0?';background:#fff3d6':'')+'"><td>'+H[h]+'</td>'+cols.map(c=>'<td>'+(+r[c[0]]).toFixed(1)+'</td>').join('')+'</tr>').join('');
+  }
+  sel.value=dates[dates.length-1];sel.onchange=draw;draw();
+}).catch(()=>{$('drinfo').textContent='Could not load dr_plan.csv. Upload it next to index.html.';});
 </script>
 </body>
 </html>
