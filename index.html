@@ -83,6 +83,11 @@ td{padding:6px 8px}
 <h2>Battery charging and discharging (180 kWh usable)</h2>
 <div class="cv"><canvas id="batcv"></canvas></div>
 <p class="note">Bars above zero are charging, below zero are supplying. The line is energy stored.</p>
+<h2>Survival horizon (Tier 0–1 critical loads)</h2>
+<div class="row"><label for="crit">Critical load (kW):</label><input type="number" id="crit" value="1.9" min="0.1" step="0.1" style="width:90px;font:inherit;padding:6px"></div>
+<p id="survinfo"></p>
+<div class="cv"><canvas id="survcv"></canvas></div>
+<p class="note">Hours of cover = stored energy × 0.95 ÷ critical load. Assumes a grid failure at that hour, no more solar and only Tier 0–1 loads supplied. 1.9 kW is an assumed value.</p>
 <div style="overflow-x:auto"><table id="drtable" style="width:100%;border-collapse:collapse;text-align:right"></table></div>
 <p class="note">Assumes everyone asked shifts their load. It is a plan, not a measured result. No messages are sent.</p>
 </div>
@@ -208,7 +213,8 @@ fetch('dr_plan.csv').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
   const rows=lines.slice(1).map(l=>{const v=l.split(',');return Object.fromEntries(head.map((k,i)=>[k,v[i]]))});
   const dates=[...new Set(rows.map(r=>r.time.slice(0,10)))],sel=$('drday');
   sel.innerHTML=dates.map(d=>'<option>'+d+'</option>').join('');
-  let drChart=null,batChart=null;
+  let drChart=null,batChart=null,survChart=null;
+  $('crit').oninput=()=>draw();
   const cols=[['load_kW','Load'],['solar_kW','Solar'],['ask_users_kW','Ask users to shift'],['battery_out_kW','Battery supplies'],['grid_kW','From grid']];
   function draw(){
     const day=rows.filter(r=>r.time.startsWith(sel.value));
@@ -232,6 +238,12 @@ fetch('dr_plan.csv').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
     ]},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
       scales:{x:{stacked:true,title:{display:true,text:'Time of day'}},y:{stacked:true,title:{display:true,text:'Power (kW)'}},
         y1:{position:'right',min:0,max:180,grid:{drawOnChartArea:false},title:{display:true,text:'Stored energy (kWh)'}}}}});
+    const crit=+$('crit').value>0?+$('crit').value:1.9;
+    const surv=day.map(r=>r.battery_kWh*0.95/crit),low=Math.min(...surv);
+    $('survinfo').textContent='Lowest cover on this day: '+low.toFixed(1)+' hours, at '+H[surv.indexOf(low)]+'.';
+    if(survChart)survChart.destroy();
+    survChart=new Chart($('survcv'),{type:'line',data:{labels:H,datasets:[{label:'Hours of critical cover',data:surv,borderColor:'#0b6e6e',backgroundColor:'rgba(11,110,110,.15)',fill:true,pointRadius:2,tension:.2}]},
+      options:{responsive:true,maintainAspectRatio:false,animation:false,scales:{x:{title:{display:true,text:'Time of day'}},y:{beginAtZero:true,title:{display:true,text:'Hours'}}}}});
     $('drtable').innerHTML='<tr><th>Time</th>'+cols.map(c=>'<th>'+c[1]+' (kW)</th>').join('')+'</tr>'+
       day.map((r,h)=>'<tr style="border-top:1px solid var(--line)'+(+r.ask_users_kW>0?';background:#fff3d6':'')+'"><td>'+H[h]+'</td>'+cols.map(c=>'<td>'+(+r[c[0]]).toFixed(1)+'</td>').join('')+'</tr>').join('');
   }
