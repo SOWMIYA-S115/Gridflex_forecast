@@ -80,6 +80,9 @@ td{padding:6px 8px}
 <p id="drinfo">Loading...</p>
 <div class="cv"><canvas id="drcv"></canvas></div>
 <p class="note">Net load = load − solar. Below zero means surplus solar.</p>
+<h2>Battery charging and discharging (180 kWh usable)</h2>
+<div class="cv"><canvas id="batcv"></canvas></div>
+<p class="note">Bars above zero are charging, below zero are supplying. The line is energy stored.</p>
 <div style="overflow-x:auto"><table id="drtable" style="width:100%;border-collapse:collapse;text-align:right"></table></div>
 <p class="note">Assumes everyone asked shifts their load. It is a plan, not a measured result. No messages are sent.</p>
 </div>
@@ -205,7 +208,7 @@ fetch('dr_plan.csv').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
   const rows=lines.slice(1).map(l=>{const v=l.split(',');return Object.fromEntries(head.map((k,i)=>[k,v[i]]))});
   const dates=[...new Set(rows.map(r=>r.time.slice(0,10)))],sel=$('drday');
   sel.innerHTML=dates.map(d=>'<option>'+d+'</option>').join('');
-  let drChart=null;
+  let drChart=null,batChart=null;
   const cols=[['load_kW','Load'],['solar_kW','Solar'],['ask_users_kW','Ask users to shift'],['battery_out_kW','Battery supplies'],['grid_kW','From grid']];
   function draw(){
     const day=rows.filter(r=>r.time.startsWith(sel.value));
@@ -221,6 +224,14 @@ fetch('dr_plan.csv').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
       line('Cap 69.3 kW',H.map(()=>69.3),'#8a97a4',{borderDash:[6,4],borderWidth:1.5})
     ]},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
       scales:{x:{title:{display:true,text:'Time of day'}},y:{title:{display:true,text:'kW'}}}}});
+    if(batChart)batChart.destroy();
+    batChart=new Chart($('batcv'),{data:{labels:H,datasets:[
+      {type:'bar',label:'Charging (kW)',data:day.map(r=>+r.battery_in_kW),backgroundColor:'#1a9c76',stack:'p',yAxisID:'y'},
+      {type:'bar',label:'Supplying (kW)',data:day.map(r=>-r.battery_out_kW),backgroundColor:'#e8a33d',stack:'p',yAxisID:'y'},
+      {type:'line',label:'Stored (kWh)',data:day.map(r=>+r.battery_kWh),borderColor:'#063f5c',backgroundColor:'#063f5c',pointRadius:2,tension:.2,yAxisID:'y1'}
+    ]},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+      scales:{x:{stacked:true,title:{display:true,text:'Time of day'}},y:{stacked:true,title:{display:true,text:'Power (kW)'}},
+        y1:{position:'right',min:0,max:180,grid:{drawOnChartArea:false},title:{display:true,text:'Stored energy (kWh)'}}}}});
     $('drtable').innerHTML='<tr><th>Time</th>'+cols.map(c=>'<th>'+c[1]+' (kW)</th>').join('')+'</tr>'+
       day.map((r,h)=>'<tr style="border-top:1px solid var(--line)'+(+r.ask_users_kW>0?';background:#fff3d6':'')+'"><td>'+H[h]+'</td>'+cols.map(c=>'<td>'+(+r[c[0]]).toFixed(1)+'</td>').join('')+'</tr>').join('');
   }
