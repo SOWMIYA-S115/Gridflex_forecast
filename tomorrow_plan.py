@@ -4,6 +4,7 @@ import pandas as pd
 
 CAP, BATTERY, POWER, EFF = 69.3, 180.0, 125.0, 0.95
 MAX_SHIFT, MAX_DAY = 10.5, 43.0    # assumed user response (kW, kWh)
+RESERVE = 30.0                     # kWh kept at midnight (assumed)
 
 # 1. Tomorrow's load forecast (last day in the file)
 with open("gridflex_forecast.json") as f:
@@ -33,17 +34,39 @@ for h in range(17, 23):
     left -= ask[h]
 moved = sum(ask)                   # used later between 10:00 and 15:59
 
-rows, soc = [], BATTERY            # assumes the battery starts full
+after = [net[h] - ask[h] + (moved / 6 if 10 <= h <= 15 else 0) for h in range(24)]
+
+# Battery level needed at the start of each hour (work backwards from midnight)
+need = [0.0] * 24 + [RESERVE]
+for h in range(23, -1, -1):
+    if after[h] > CAP:
+        need[h] = need[h + 1] + min(after[h] - CAP, POWER) / EFF
+    else:
+        need[h] = max(0, need[h + 1] - min(CAP - after[h], POWER) * EFF)
+    need[h] = min(need[h], BATTERY)
+
+# Start with what yesterday's plan left in the battery
+soc = BATTERY / 2                  # assumed if yesterday is not in the file
+if os.path.exists("dr_plan.csv"):
+    yesterday = str((pd.Timestamp(date) - pd.Timedelta(days=1)).date())
+    prev = pd.read_csv("dr_plan.csv")
+    prev = prev[prev.time.str.startswith(yesterday)]
+    if len(prev):
+        soc = float(prev.battery_kWh.iloc[-1])
+
+rows = []
 for h in range(24):
-    after = net[h] - ask[h] + (moved / 6 if 10 <= h <= 15 else 0)
     out = charge = 0.0
-    if after > CAP:
-        out = min(after - CAP, POWER, soc * EFF)
+    if after[h] > CAP:             # battery covers what is above the cap
+        out = min(after[h] - CAP, POWER, soc * EFF)
         soc -= out / EFF
     else:
-        charge = min(CAP - after, POWER, (BATTERY - soc) / EFF)
+        solar = max(0, -after[h])  # free surplus: always store it
+        from_grid = max(0, (need[h + 1] - soc) / EFF - solar)  # only if needed
+        charge = min(solar + from_grid, CAP - after[h], POWER,
+                     (BATTERY - soc) / EFF)
         soc += charge * EFF
-    grid = after - out + charge
+    grid = after[h] - out + charge
     rows.append({"time": f"{date} {h:02d}:00:00", "load_kW": load[h],
                  "solar_kW": pv[h], "net_kW": net[h], "ask_users_kW": ask[h],
                  "battery_out_kW": out, "battery_in_kW": charge,
@@ -61,4 +84,6 @@ hours = [h for h in range(24) if ask[h] > 0.05]
 print("Plan for", date)
 print("Solar energy (kWh):", round(sum(pv)), "| users asked (kWh):", round(moved, 1))
 print("Ask users during hours:", hours)
+print("Unused surplus solar (kWh):", round(sum(max(0, -r["grid_kW"]) for r in rows), 1))
+print("Battery at midnight (kWh):", round(soc, 1))
 print("Highest grid import (kW):", round(max(r["grid_kW"] for r in rows), 1))
