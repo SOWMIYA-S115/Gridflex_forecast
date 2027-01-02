@@ -61,6 +61,7 @@ td{padding:6px 8px}
 <button class="tab" data-p="val">Validation</button>
 <button class="tab" data-p="dr">Demand response</button>
 <button class="tab" data-p="sv">Survival horizon</button>
+<button class="tab" data-p="al">Alerts (demo)</button>
 </div>
 
 <section id="gf" class="panel on">
@@ -96,6 +97,24 @@ td{padding:6px 8px}
 <p id="survinfo"></p>
 <div class="cv"><canvas id="survcv"></canvas></div>
 <p class="note">Hours of cover = stored energy × 0.95 ÷ critical load. Assumes a grid failure at that hour, no more solar and only Tier 0–1 loads supplied. 1.9 kW is an assumed value.</p>
+</div>
+</section>
+
+<section id="al" class="panel">
+<div class="box">
+<h2>SMS and voice alert (demo, nothing is sent)</h2>
+<div class="row"><label for="lang">Language:</label><select id="lang"><option value="en">English</option><option value="ta">Tamil</option></select></div>
+<p id="sms" style="background:#eef3f6;border-radius:14px;padding:16px;max-width:520px">Loading...</p>
+<div class="row"><button class="tab" id="play">▶ Play voice call</button></div>
+<p class="note" id="vnote"></p>
+<h2>Household reply</h2>
+<div class="row"><label for="home">Home:</label><select id="home"></select>
+<button class="tab" data-r="Accept">1 · Accept</button><button class="tab" data-r="Decline">2 · Decline</button><button class="tab" data-r="No answer">No answer</button></div>
+<h2>Event log</h2>
+<p id="tally"></p>
+<div style="overflow-x:auto"><table id="log" style="width:100%;border-collapse:collapse"></table></div>
+<div class="row"><button class="tab" id="dllog">Download log (CSV)</button><button class="tab" id="clear">Clear log</button></div>
+<p class="note">Demo only. Replies are saved in this browser. Only opted-in Tier 3–4 users would be asked.</p>
 </div>
 </section>
 
@@ -261,6 +280,57 @@ fetch('dr_plan.csv').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
   }
   sel.value=dates[dates.length-1];sel.onchange=draw;draw();
 }).catch(()=>{$('drinfo').textContent='Could not load dr_plan.csv. Upload it next to index.html.';});
+
+(()=>{
+  let msg={en:['',''],ta:['','']},day='';
+  let log=[];
+  try{log=JSON.parse(localStorage.getItem('gf_log'))||[]}catch(e){}
+  $('home').innerHTML=[1,2,3,4,5,6,7,8,9,10].map(n=>'<option>Home '+n+'</option>').join('');
+  const keep=()=>{try{localStorage.setItem('gf_log',JSON.stringify(log))}catch(e){}};
+  function showLog(){
+    const c=r=>log.filter(x=>x.day===day&&x.reply===r).length;
+    $('tally').textContent='For '+(day||'-')+': '+c('Accept')+' accepted, '+c('Decline')+' declined, '+c('No answer')+' no answer.';
+    $('log').innerHTML='<tr><th>Logged at</th><th>Plan day</th><th>Home</th><th>Reply</th></tr>'+log.slice().reverse().map(x=>'<tr style="text-align:center;border-top:1px solid var(--line)"><td>'+x.at+'</td><td>'+x.day+'</td><td>'+x.home+'</td><td>'+x.reply+'</td></tr>').join('');
+  }
+  function text(){
+    const l=$('lang').value;
+    $('sms').textContent=msg[l][0];
+    $('vnote').textContent=l==='ta'?'Tamil playback needs a Tamil voice installed on this device.':'';
+  }
+  document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{
+    if(!day)return;
+    const home=$('home').value;
+    log=log.filter(x=>!(x.day===day&&x.home===home));
+    log.push({at:new Date().toLocaleString(),day,home,reply:b.dataset.r});
+    keep();showLog();
+  });
+  $('lang').onchange=text;
+  $('play').onclick=()=>{
+    if(!window.speechSynthesis){$('vnote').textContent='This browser cannot play voice.';return}
+    const l=$('lang').value,u=new SpeechSynthesisUtterance(msg[l][1]);
+    u.lang=l==='ta'?'ta-IN':'en-IN';u.rate=.9;
+    speechSynthesis.cancel();speechSynthesis.speak(u);
+  };
+  $('clear').onclick=()=>{log=[];keep();showLog()};
+  $('dllog').onclick=()=>save('event_log.csv',[['logged_at','plan_day','home','reply'],...log.map(x=>['"'+x.at+'"',x.day,x.home,x.reply])]);
+  fetch('dr_plan.csv').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
+    const lines=t.trim().split(/\r?\n/),head=lines[0].split(',');
+    const rows=lines.slice(1).map(l=>{const v=l.split(',');return Object.fromEntries(head.map((k,i)=>[k,v[i]]))});
+    day=rows.map(r=>r.time.slice(0,10)).sort().pop();
+    const hrs=rows.filter(r=>r.time.startsWith(day)&&+r.ask_users_kW>0.05).map(r=>+r.time.slice(11,13));
+    if(!hrs.length){
+      msg={en:['GRIDFLEX: No load shifting is needed on '+day+'.','No load shifting is needed.'],ta:['GRIDFLEX: '+day+' அன்று மின் பயன்பாட்டை மாற்றத் தேவையில்லை.','மின் பயன்பாட்டை மாற்றத் தேவையில்லை.']};
+    }else{
+      const a=Math.min(...hrs)+':00',b=(Math.max(...hrs)+1)+':00';
+      const en='GRIDFLEX: On '+day+', power demand will be high from '+a+' to '+b+'. Please run your water pump or washing machine between 10:00 and 16:00 instead.';
+      const ta='GRIDFLEX: '+day+' அன்று '+a+' முதல் '+b+' வரை மின் தேவை அதிகமாக இருக்கும். தயவுசெய்து தண்ணீர் மோட்டார் அல்லது சலவை இயந்திரத்தை 10:00 முதல் 16:00 மணிக்குள் பயன்படுத்துங்கள்.';
+      msg={en:[en+' Reply 1 to accept, 2 to decline.',en+' Press 1 to accept, or 2 to decline.'],
+           ta:[ta+' ஒப்புக்கொள்ள 1, மறுக்க 2 என பதில் அனுப்புங்கள்.',ta+' ஒப்புக்கொள்ள 1, மறுக்க 2 ஐ அழுத்துங்கள்.']};
+    }
+    text();showLog();
+  }).catch(()=>{$('sms').textContent='Could not load dr_plan.csv.';});
+  showLog();
+})();
 </script>
 </body>
 </html>
